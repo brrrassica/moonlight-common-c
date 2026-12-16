@@ -56,6 +56,9 @@ bool PltTryLockMutex(PLT_MUTEX* mutex);
 void PltUnlockMutex(PLT_MUTEX* mutex);
 
 int PltCreateThread(const char* name, ThreadEntry entry, void* context, PLT_THREAD* thread);
+// Raise the calling thread's scheduling priority. Negative values are a nice
+// offset; a process that lacks permission leaves the priority unchanged.
+void PltSetThreadPriority(int niceValue);
 void PltInterruptThread(PLT_THREAD* thread);
 bool PltIsThreadInterrupted(PLT_THREAD* thread);
 void PltJoinThread(PLT_THREAD* thread);

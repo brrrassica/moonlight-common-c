@@ -4,6 +4,9 @@
 #include <pthread.h>
 #include <psp2/kernel/processmgr.h>
 #endif
+#if defined(__linux__) || defined(__FreeBSD__)
+#include <sys/resource.h>
+#endif
 
 #ifndef HAVE_CLOCK_GETTIME
 #ifdef CLOCK_MONOTONIC
@@ -236,6 +239,19 @@ void PltDetachThread(PLT_THREAD* thread) {
 
 bool PltIsThreadInterrupted(PLT_THREAD* thread) {
     return atomic_load_explicit(&thread->cancelled, memory_order_acquire);
+}
+
+void PltSetThreadPriority(int niceValue) {
+#if defined(__linux__) || defined(__FreeBSD__)
+    // On Android the app's RLIMIT_NICE allows modest negative nice values,
+    // so this normally succeeds. If the platform denies it, the thread keeps
+    // its inherited priority; that is not worth aborting the stream over.
+    if (setpriority(PRIO_PROCESS, 0, niceValue) != 0) {
+        Limelog("Unable to set thread priority to %d: %d\n", niceValue, errno);
+    }
+#else
+    (void)niceValue;
+#endif
 }
 
 void PltInterruptThread(PLT_THREAD* thread) {

@@ -91,7 +91,13 @@ static bool isBitstreamPassthroughFormat(void) {
 // Init
 void initializeVideoDepacketizer(int pktSize) {
     PltCreateMutex(&stateLock);
-    LbqInitializeLinkedBlockingQueue(&decodeUnitQueue, 15);
+    // Two frames is the whole latency budget the TV decoders tolerate. A
+    // deeper queue only lets a slow decoder fall further behind while the
+    // receive thread keeps filling it, which shows up as growing A/V skew and
+    // eventually dropped RTP packets. The receive thread blocks instead, so
+    // backpressure reaches the socket and the kernel drops whole frames
+    // instead of queueing them.
+    LbqInitializeLinkedBlockingQueue(&decodeUnitQueue, 2);
 
     nextFrameNumber = 1;
     startFrameNumber = 0;

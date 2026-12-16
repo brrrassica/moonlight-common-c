@@ -385,21 +385,31 @@ SOCKET bindUdpSocket(int addressFamily, struct sockaddr_storage* localAddr, SOCK
             }
         }
 
-#if defined(LC_DEBUG)
-        if (err == 0) {
-            Limelog("Selected receive buffer size: %d\n", bufferSize);
-        }
-        else {
-            Limelog("Unable to set receive buffer size: %d\n", LastSocketError());
-        }
-
+        // Read back what the kernel actually granted. Linux doubles the
+        // requested value on success, so a result below the requested size
+        // means the kernel clamped it to net.core.rmem_max or the Android
+        // per-UID limit. That is worth a release-mode warning: a short buffer
+        // turns 40 Mbps bursts into silent packet loss and visible macroblock
+        // corruption, and the log is the only place it can be seen.
         {
-            SOCKADDR_LEN len = sizeof(bufferSize);
-            if (getsockopt(s, SOL_SOCKET, SO_RCVBUF, (char*)&bufferSize, &len) == 0) {
-                Limelog("Actual receive buffer size: %d\n", bufferSize);
+            int actual = 0;
+            SOCKADDR_LEN len = sizeof(actual);
+            if (getsockopt(s, SOL_SOCKET, SO_RCVBUF, (char*)&actual, &len) == 0) {
+                if (actual < bufferSize) {
+                    Limelog("WARNING: kernel clamped receive buffer to %d bytes (requested %d); "
+                            "40 Mbps bursts may be dropped\n", actual, bufferSize);
+                }
+                else {
+                    Limelog("Actual receive buffer size: %d (requested %d)\n", actual, bufferSize);
+                }
+            }
+            else {
+                Limelog("Unable to read receive buffer size: %d\n", LastSocketError());
             }
         }
-#endif
+        if (err != 0) {
+            Limelog("Unable to set receive buffer size: %d\n", LastSocketError());
+        }
     }
 
     return s;

@@ -873,6 +873,34 @@ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
             goto Exit;
         }
 
+        // The host clamps the requested mode to its own caps (for example a
+        // 1440p60 request becomes 1440p30 on a host that cannot sustain 60).
+        // It reports the committed mode in a project attribute, so apply it to
+        // the stream configuration here, before SETUP/ANNOUNCE and before
+        // decoder setup, or the client paces and configures the decoder for a
+        // mode that is not actually being sent.
+        {
+            const char* modeAttr = strstr(response.payload, "a=x-omascreencast-mode:");
+            int committedWidth = 0, committedHeight = 0, committedFps = 0;
+            if (modeAttr != NULL &&
+                    sscanf(modeAttr + strlen("a=x-omascreencast-mode:"),
+                           "%dx%dx%d", &committedWidth, &committedHeight, &committedFps) == 3 &&
+                    committedWidth > 0 && committedWidth <= 4096 &&
+                    committedHeight > 0 && committedHeight <= 4096 &&
+                    committedFps > 0 && committedFps <= 240) {
+                if (committedWidth != StreamConfig.width ||
+                        committedHeight != StreamConfig.height ||
+                        committedFps != StreamConfig.fps) {
+                    Limelog("Host committed mode: %dx%dx%d (requested %dx%dx%d)\n",
+                            committedWidth, committedHeight, committedFps,
+                            StreamConfig.width, StreamConfig.height, StreamConfig.fps);
+                }
+                StreamConfig.width = committedWidth;
+                StreamConfig.height = committedHeight;
+                StreamConfig.fps = committedFps;
+            }
+        }
+
         if ((NegotiatedVideoFormat & VIDEO_FORMAT_MASK_H264) &&
                 (StreamConfig.width > 4096 || StreamConfig.height > 4096)) {
             Limelog("WARNING: Streaming at resolutions above 4K using H.264 will likely fail!\n");
